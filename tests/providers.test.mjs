@@ -58,7 +58,10 @@ test('Chat visual fallback only requests one independent target and can resolve 
 
 test('hostnames cannot enable keyless chat or receive screenshots based on their spelling', async () => {
   let sent = false
-  for (const baseUrl of ['http://ai', 'http://vllm:8000', 'http://model.lan', 'https://model.internal']) {
+  for (const baseUrl of ['http://ai', 'http://vllm:8000', 'http://model.lan']) {
+    assert.throws(() => loadConfig('/missing', { CHAT_BASE_URL: baseUrl }), /HTTPS/)
+  }
+  for (const baseUrl of ['https://model.internal']) {
     const config = loadConfig('/missing', { CHAT_BASE_URL: baseUrl })
     assert.equal(modelMenu(config).chat, undefined)
     assert.throws(() => selectModel(config, 'chat'), /未配置/)

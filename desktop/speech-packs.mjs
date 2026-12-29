@@ -1008,6 +1008,7 @@ export async function installSpeechPack({
     // Always extract ONLY from the verified private archive inside temp (zero TOCTOU).
     exec(resolveTarCommand({ platform, env, exists }), ['-xjf', stagedArchive, '-C', temp], {
       windowsHide: true,
+      timeout: 300_000,
     })
 
     const candidateDir =

@@ -40,6 +40,12 @@ function endpoint(base, suffix) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw Error('模型地址必须为 HTTP(S) 基础地址')
   }
+  // Same policy as the setup UI (desktop/setup.mjs proxyUrl): plain HTTP is
+  // only for loopback/private-IP model servers. A public http:// endpoint
+  // from .env would send the API key and screenshots in cleartext.
+  if (url.protocol === 'http:' && !isLoopbackUrl(url) && !isPrivateNetworkUrl(url)) {
+    throw Error('模型地址必须使用 HTTPS（HTTP 仅限本机或私有 IP 地址）')
+  }
   url.pathname =
     url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
   return url

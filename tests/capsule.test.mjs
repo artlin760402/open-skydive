@@ -387,7 +387,7 @@ test('narrowing to visible capsule keeps control/mic/bridge alive, while hiding 
   const screen = makeScreen([display, external], { primaryId: 1 })
   const win = makeFakeWindow({ x: 465, y: 38, width: 510, height: 144 })
   const electron = makeFakeElectron()
-  const token = 'capsule-tray-test-token'
+  const token = 'capsule-tray-test-token-0123456789'
 
   let micActive = true
   let captureActive = true

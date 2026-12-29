@@ -267,7 +267,7 @@ test('unlock and wake must both complete before a hidden tray can start listenin
 })
 
 test('bridge controller suspends newly started endpoints and interrupts a pending annotation batch', async (t) => {
-  const token = 'tray-controller-test'
+  const token = 'tray-controller-test-0123456789ab'
   const first = Promise.withResolvers()
   const gate = Promise.withResolvers()
   let count = 0

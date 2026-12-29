@@ -1311,6 +1311,11 @@ export function createBridgeController({
       const rawSocket = explicitSocketFromEnv(env)
       if (rawPort && rawSocket) throw Error('Choose one MCP transport. Remove SKYDIVE_MCP_PORT or SKYDIVE_MCP_SOCKET / PIPE.')
       const rawToken = String(env?.SKYDIVE_MCP_TOKEN ?? '').trim()
+      // Env tokens guard desktop control on a known port; require the same
+      // minimum strength as generated discovery tokens (no rate limiting).
+      if (rawToken && !TOKEN_PATTERN.test(rawToken)) {
+        throw Error('SKYDIVE_MCP_TOKEN must be 32-256 printable characters')
+      }
       if (isPrivate) {
         if (rawPort) {
           throw Error('Private IPC mode forbids TCP/HTTP bridge (remove SKYDIVE_MCP_PORT or disable SKYDIVE_MCP_PRIVATE).')

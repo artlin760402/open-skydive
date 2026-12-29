@@ -609,7 +609,11 @@ export function createUpdater({
 } = {}) {
   if (!VERSION_RE.test(currentVersion)) throw Error('Invalid currentVersion: ' + currentVersion)
   const customBase = typeof env?.SKYDIVE_UPDATE_URL === 'string' ? env.SKYDIVE_UPDATE_URL.trim() : ''
-  const allowLoopbackHttp = Boolean(customBase)
+  // Loopback HTTP is only for a loopback base URL itself; an https mirror
+  // must not be able to redirect downloads to local services over http.
+  const customBaseUrl = customBase ? URL.parse(customBase) : null
+  const allowLoopbackHttp =
+    customBaseUrl?.protocol === 'http:' && isLoopbackHost(customBaseUrl.hostname)
   const baseUrlObj = parseUpdateUrl((customBase || DEFAULT_BASE_URL).replace(/\/+$/, ''), undefined, allowLoopbackHttp)
   const baseHref = baseUrlObj.href.replace(/\/+$/, '')
 
@@ -830,7 +834,7 @@ export function createUpdater({
         if (
           DIGEST_RE.test(digest) &&
           name === entry.name.trim() &&
-          /^[\w.-]+$/.test(name)
+          /^[\w][\w.-]*$/.test(name) && !name.includes('..')
         ) {
           asset = { name, url: safeAssetUrl(source, entry.url), sha256: digest }
         }
@@ -1327,7 +1331,7 @@ export function createUpdater({
       const stagedDir = join(parentDir, `.open-skydive.update-${pid}`)
       rmSync(stagedDir, { recursive: true, force: true })
       try {
-        execFileSyncImpl('tar', ['-xzf', downloadedFile, '-C', extractDir], { stdio: 'ignore' })
+        execFileSyncImpl('tar', ['-xzf', downloadedFile, '-C', extractDir], { stdio: 'ignore', timeout: 300_000 })
         const unpacked = join(extractDir, 'open-skydive-linux-x64')
         const bin = join(unpacked, 'open-skydive')
         if (!existsSync(bin)) throw Error('更新归档缺少可执行文件')

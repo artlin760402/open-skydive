@@ -520,8 +520,13 @@ async function extractArchiveSafe(archiveFile, destDir, { python, exec = execFil
       'import os, sys, zipfile',
       'from pathlib import Path',
       'src, dst = Path(sys.argv[1]), Path(sys.argv[2]).resolve()',
+      'MAX_ENTRIES, MAX_TOTAL = 10000, 2 * 1024 ** 3',
       'with zipfile.ZipFile(src, "r") as zf:',
-      '  for info in zf.infolist():',
+      '  infos = zf.infolist()',
+      '  if len(infos) > MAX_ENTRIES: raise SystemExit("ARCHIVE_TOO_MANY_ENTRIES")',
+      '  if sum(i.file_size for i in infos) > MAX_TOTAL: raise SystemExit("ARCHIVE_TOO_LARGE")',
+      '  written = 0',
+      '  for info in infos:',
       '    mode = (info.external_attr >> 16) & 0o170000',
       '    if mode == 0o120000: raise SystemExit("SYMLINK_IN_ARCHIVE")',
       '    rel = Path(info.filename)',
@@ -535,7 +540,31 @@ async function extractArchiveSafe(archiveFile, destDir, { python, exec = execFil
       '        while True:',
       '          chunk = r.read(65536)',
       '          if not chunk: break',
+      '          written += len(chunk)',
+      '          if written > MAX_TOTAL: raise SystemExit("ARCHIVE_TOO_LARGE")',
       '          w.write(chunk)',
+    ].join('\n')
+    await exec(python.command, [...python.args, '-c', script, archiveFile, destDir], {
+      env: documentPythonEnv({ env, platform }),
+      timeout: 60_000,
+      signal,
+      windowsHide: true,
+    })
+  } else if (python) {
+    // Python tarfile with filter='data' rejects absolute/.. members, links
+    // escaping destDir, and device/fifo entries on every platform, instead
+    // of trusting each platform tar's secure-extraction defaults. Entry
+    // count and total uncompressed size are capped before extracting.
+    const script = [
+      'import sys, tarfile',
+      'from pathlib import Path',
+      'src, dst = sys.argv[1], Path(sys.argv[2]).resolve()',
+      'MAX_ENTRIES, MAX_TOTAL = 10000, 2 * 1024 ** 3',
+      'with tarfile.open(src, "r:*") as tf:',
+      '  members = tf.getmembers()',
+      '  if len(members) > MAX_ENTRIES: raise SystemExit("ARCHIVE_TOO_MANY_ENTRIES")',
+      '  if sum(m.size for m in members if m.isfile()) > MAX_TOTAL: raise SystemExit("ARCHIVE_TOO_LARGE")',
+      '  tf.extractall(dst, members=members, filter="data")',
     ].join('\n')
     await exec(python.command, [...python.args, '-c', script, archiveFile, destDir], {
       env: documentPythonEnv({ env, platform }),
@@ -747,9 +776,14 @@ export async function installDocumentRuntime({
 
     if (!skipPipInstall) {
       onProgress?.({ stage: 'install', message: '安装固定版本文档依赖…' })
-      const pipArgs = ['-m', 'pip', 'install', '--disable-pip-version-check']
+      // --isolated ignores pip.conf/PIP_* (a planted config must not redirect
+      // the index); online installs pin PyPI and refuse sdists, whose build
+      // would execute unpinned build dependencies.
+      const pipArgs = ['-m', 'pip', 'install', '--isolated', '--disable-pip-version-check']
       if (effectiveWheelhouse) {
         pipArgs.push('--no-index', '--only-binary=:all:', '--find-links', effectiveWheelhouse)
+      } else {
+        pipArgs.push('--index-url', 'https://pypi.org/simple', '--only-binary=:all:')
       }
       pipArgs.push('-r', requirementsPath)
       await exec(stagedPython, pipArgs, {
